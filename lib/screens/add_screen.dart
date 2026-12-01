@@ -26,35 +26,82 @@ class _AddScreenState extends State<AddScreen> {
   }
 
   void _parseAndFill(String text) {
+    final upper = text.toUpperCase();
     final lines = text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
-    final full = text.toUpperCase();
 
-    // Nr rejestracyjny (wzorce typu WA 12345, KR 1A2B3, etc.)
-    final regMatch = RegExp(r'\b([A-Z]{1,3}\s?[0-9A-Z]{4,7})\b').firstMatch(full);
-    if (regMatch != null) reg.text = regMatch.group(1)!.replaceAll(' ', '');
-
-    // VIN (17 znaków alfanumerycznych)
-    final vinMatch = RegExp(r'\b([A-HJ-NPR-Z0-9]{17})\b').firstMatch(full);
-    if (vinMatch != null) vin.text = vinMatch.group(1)!;
-
-    // Data (YYYY-MM-DD lub DD.MM.YYYY lub DD-MM-YYYY)
-    final dateMatch = RegExp(r'\b(\d{4}-\d{2}-\d{2}|\d{2}[.\-]\d{2}[.\-]\d{4})\b').firstMatch(text);
-    if (dateMatch != null) end.text = dateMatch.group(1)!;
-
-    // Nr polisy (dłuższy numer)
-    final polMatch = RegExp(r'\b(\d{6,})\b').firstMatch(text);
-    if (polMatch != null) pol.text = polMatch.group(1)!;
-
-    // Firma (częste nazwy)
-    final companies = ['PZU', 'WARTA', 'ALLIANZ', 'ERGO', 'HESTIA', 'UNIQA', 'LINK4', 'AXA', 'GENERALI'];
-    for (final c in companies) {
-      if (full.contains(c)) { comp.text = c; break; }
+    // Nr rejestracyjny - szukaj po etykiecie
+    for (int i = 0; i < lines.length; i++) {
+      final line = lines[i].toUpperCase();
+      if (line.contains('NR REJ') || line.contains('REGISTRATION')) {
+        final next = i + 1 < lines.length ? lines[i + 1].trim() : '';
+        final match = RegExp(r'\b([A-Z]{1,3}[0-9A-Z]{4,7})\b').firstMatch(next.toUpperCase());
+        if (match != null) reg.text = match.group(1)!;
+        break;
+      }
+    }
+    if (reg.text.isEmpty) {
+      final m = RegExp(r'\b([A-Z]{2,3}[0-9A-Z]{4,6})\b').firstMatch(upper);
+      if (m != null) reg.text = m.group(1)!;
     }
 
-    // Marka (proste)
-    final brands = ['VOLKSWAGEN', 'VW', 'AUDI', 'BMW', 'MERCEDES', 'OPEL', 'FORD', 'TOYOTA', 'SKODA', 'RENAULT', 'PEUGEOT', 'CITROEN', 'HYUNDAI', 'KIA'];
-    for (final b in brands) {
-      if (full.contains(b)) { brand.text = b; break; }
+    // VIN - 17 znaków
+    final vinMatch = RegExp(r'\b([A-HJ-NPR-Z0-9]{17})\b').firstMatch(upper);
+    if (vinMatch != null) vin.text = vinMatch.group(1)!;
+
+    // Data końca - szukaj zakresu dat
+    final rangeMatch = RegExp(r'(\d{4}-\d{2}-\d{2})\s*-\s*(\d{4}-\d{2}-\d{2})').firstMatch(text);
+    if (rangeMatch != null) {
+      end.text = rangeMatch.group(2)!; // data końcowa
+    } else {
+      final dateMatch = RegExp(r'\b(\d{4}-\d{2}-\d{2})\b').allMatches(text);
+      if (dateMatch.length >= 2) {
+        end.text = dateMatch.last.group(1)!;
+      } else if (dateMatch.isNotEmpty) {
+        end.text = dateMatch.first.group(1)!;
+      }
+    }
+
+    // Nr polisy - szukaj po "Nr/No" lub "polisy"
+    for (int i = 0; i < lines.length; i++) {
+      final line = lines[i].toUpperCase();
+      if (line.contains('NR/NO') || line.contains('NR POLISY') || line.contains('POLICY')) {
+        final match = RegExp(r'(\d{8,})').firstMatch(lines[i]);
+        if (match != null) {
+          pol.text = match.group(1)!;
+          break;
+        }
+        if (i + 1 < lines.length) {
+          final match2 = RegExp(r'(\d{8,})').firstMatch(lines[i + 1]);
+          if (match2 != null) {
+            pol.text = match2.group(1)!;
+            break;
+          }
+        }
+      }
+    }
+
+    // Marka / model
+    for (int i = 0; i < lines.length; i++) {
+      final line = lines[i].toUpperCase();
+      if (line.contains('MARKA') || line.contains('MAKE') || line.contains('MODEL')) {
+        final next = i + 1 < lines.length ? lines[i + 1].trim() : '';
+        if (next.isNotEmpty && next.length < 30) {
+          brand.text = next;
+          break;
+        }
+      }
+    }
+    if (brand.text.isEmpty) {
+      final brands = ['AUDI', 'BMW', 'MERCEDES', 'VOLKSWAGEN', 'VW', 'OPEL', 'FORD', 'TOYOTA', 'SKODA', 'RENAULT', 'PEUGEOT', 'CITROEN', 'HYUNDAI', 'KIA'];
+      for (final b in brands) {
+        if (upper.contains(b)) { brand.text = b; break; }
+      }
+    }
+
+    // Firma
+    final companies = ['HDI', 'PZU', 'WARTA', 'ALLIANZ', 'ERGO', 'HESTIA', 'UNIQA', 'LINK4', 'AXA', 'GENERALI'];
+    for (final c in companies) {
+      if (upper.contains(c)) { comp.text = c; break; }
     }
 
     setState(() {});
